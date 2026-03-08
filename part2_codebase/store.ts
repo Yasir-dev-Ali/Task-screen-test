@@ -24,6 +24,13 @@ export const clients: Client[] = [
     phone: "03215556677",
     createdAt: "2026-02-20T14:00:00Z",
   },
+  {
+    id: "c4",
+    name: "Ayesha Ali",
+    email: "ayesha@example.com",
+    phone: "03331112222",
+    createdAt: "2026-03-01T10:00:00Z",
+  }
 ];
 
 export const appointments: Appointment[] = [
