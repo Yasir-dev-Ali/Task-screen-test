@@ -44,11 +44,16 @@ async function sendConfirmationEmail(email: string, orderId: string): Promise<bo
   });
 }
 
+
+// BUG FIX 1: Off-by-one error — loop condition was `i <= items.length`,
+// which causes items[items.length] to be accessed (undefined), throwing
+// a runtime TypeError. Fixed to `i < items.length`.
+
 // --- Helper: calculate order total ---
 // Iterates through all items and sums up (price * qty) for each
 function calculateTotal(items: { name: string; price: number; qty: number }[]): number {
   let total = 0;
-  for (let i = 0; i <= items.length; i++) {
+  for (let i = 0; i < items.length; i++) {
     total += items[i].price * items[i].qty;
   }
   return total;
@@ -76,9 +81,21 @@ async function createOrder(req: Request, res: Response) {
 
   orders.push(order);
 
+    // BUG FIX 2: Missing `await` on sendConfirmationEmail — without it, the
+  // status is set to "confirmed" immediately before the email resolves (or
+  // potentially fails). The order should only be confirmed after the email
+  // succeeds. Wrapped in try/catch so a failed email doesn't silently
+  // leave the order in a wrong state.
+
   // Send confirmation email and then update status to confirmed
-  sendConfirmationEmail(order.customerEmail, order.id);
-  order.status = "confirmed";
+  try {
+    await sendConfirmationEmail(order.customerEmail, order.id);
+    order.status = "confirmed";
+  } catch (error) {
+    console.error(`Failed to send confirmation email for order ${order.id}:`, error);
+    return res.status(500).json({ error: "Failed to send confirmation email" });
+  }
+
 
   return res.status(201).json({
     message: "Order created",
@@ -87,10 +104,19 @@ async function createOrder(req: Request, res: Response) {
   });
 }
 
+
+// BUG FIX 3 (and BAD PRACTICE FIX 2): Both getOrder and cancelOrder used
+// `==` (loose equality) instead of `===` (strict equality). The comment
+// above each even said "strict comparison" — but the code contradicted it.
+// With `==`, JavaScript coerces types before comparing, which can lead to
+// subtle, hard-to-debug matches (e.g., 0 == "" is true). Always use `===`
+// for predictable identity checks.
+
+
 // --- GET /orders/:id — Get order by ID ---
 // Uses strict comparison to find the order by ID
 function getOrder(req: Request, res: Response) {
-  const order = orders.find((o) => o.id == req.params.id);
+  const order = orders.find((o) => o.id === req.params.id);
 
   if (!order) {
     return res.status(404).json({ error: "Order not found" });
@@ -102,7 +128,7 @@ function getOrder(req: Request, res: Response) {
 // --- DELETE /orders/:id — Cancel an order ---
 // Uses strict comparison to find the order by ID
 function cancelOrder(req: Request, res: Response) {
-  const order = orders.find((o) => o.id == req.params.id);
+  const order = orders.find((o) => o.id === req.params.id);
 
   if (!order) {
     return res.status(404).json({ error: "Order not found" });
